@@ -110,6 +110,11 @@ The current scenario and your saved scenarios are encoded in the URL fragment
 - Copying the URL shares the exact scenario and saved plans.
 - When served over HTTP, it is also mirrored to `localStorage`.
 
+Saved plans belong to the browser you saved them in: a bookmarked `#s=` link can
+only add plans, never delete them. Opening an older link keeps the newer saves in
+your library (it still shows that link's inputs). Deleting a plan clears it from
+both stores, so a stale bookmark can bring it back.
+
 Use **Save** in the header to name the current plan; click **Saved** next to it to
 open the saved list, where you can Load or Delete. Use **Reset** in the header to
 return every input to its default — saved plans are kept.

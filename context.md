@@ -235,6 +235,10 @@ two pages match; the theme toggle then updates only the compound page.
 - Mirror: `localStorage` key `retirement-dashboard-v2` when available.
 - Saved scenarios store only non-default values (`compactValues`) to keep the
   hash shorter; up to 12.
+- On load the fragment wins for the **current inputs** (a link or refresh reproduces
+  that exact plan), but the **saved library is merged** by id: `localStorage` wins
+  collisions and a link can only add plans. A bookmarked or stale `#s=` link used
+  to replace the library with its old/empty `sv`, wiping newer saves in a fresh tab.
 - In some preview/opaque-origin environments `localStorage` is ephemeral per
   reload; the URL hash is the reliable store. In normal Chrome/HTTP use both work.
 
@@ -342,6 +346,12 @@ two pages match; the theme toggle then updates only the compound page.
 26. Deleted the original `retirement_gui.py` and its `__pycache__`. `index.html`
     is now the only engine; docs and the engine header comment no longer point at
     the Python app.
+27. Fixed saved plans vanishing after opening the GitHub link in a fresh tab. The
+    `#s=` fragment is a snapshot: loading a link whose `sv` was empty (an old
+    bookmark) replaced `localStorage` and the in-memory library with nothing. Saved
+    scenarios and pins are now merged by id on load — local entries win, link-only
+    entries are imported — so a link can add plans but never delete them. Deletion
+    still clears both stores, so a stale bookmark can resurrect a deleted plan.
 
 ## Known assumptions / open items
 
@@ -417,6 +427,10 @@ two pages match; the theme toggle then updates only the compound page.
   the layoff moves back to 43.
 - Saved scenarios persist across reload, load correctly, and delete; no console
   errors in the tested flows.
+- Fresh-tab regression: with two plans in `localStorage`, opening an older `#s=`
+  link whose `sv` is empty shows that link's inputs but keeps both plans in the
+  library and in `localStorage`; a link that *does* carry plans imports them into
+  an empty browser. Save → reload → still present; delete → reload → still gone.
 - Save/update flow: a new save becomes the active plan; reopening Save pre-fills
   its name and updates in place (no duplicate); renaming updates the name;
   "Save as new" copies it and makes the copy active; the active row shows

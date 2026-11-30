@@ -824,7 +824,7 @@
       <div class="saved-pop-head">
         <div>
           <div class="saved-pop-title">Saved scenarios</div>
-          <div class="saved-pop-sub">Load a plan you saved earlier</div>
+          <div class="saved-pop-sub">Saved in this browser · load a plan you saved earlier</div>
         </div>
         <button class="btn btn-small" id="saveBtn2" type="button">Save current</button>
       </div>
@@ -1755,49 +1755,85 @@ function readHashState() {
   return match ? decodeState(match[1]) : null;
 }
 
-function loadState() {
-  let savedState = null;
-  const fromHash = readHashState();
-  if (fromHash && fromHash.v) {
-    savedState = {
-      values: fromHash.v,
-      pinned: fromHash.p,
-      savedScenarios: fromHash.sv,
-      activeId: fromHash.act,
-      tab: fromHash.t,
-      filter: fromHash.f,
-      theme: fromHash.th
-    };
-  } else {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) savedState = JSON.parse(raw);
-    } catch (e) { /* storage unavailable */ }
-  }
+function normalizePinnedList(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter(p => p && p.id && p.values)
+    .map(p => ({
+      id: String(p.id),
+      name: String(p.name || "Scenario"),
+      values: sanitizeValues(p.values)
+    }));
+}
 
-  if (savedState) {
-    state.values = sanitizeValues(savedState.values);
-    if (Array.isArray(savedState.pinned)) {
-      state.pinned = savedState.pinned.slice(0, PIN_LIMIT)
-        .filter(p => p && p.id && p.values)
-        .map(p => ({ id: String(p.id), name: String(p.name || "Scenario"), values: sanitizeValues(p.values) }));
+function normalizeSavedList(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter(s => s && s.id && (s.name || s.n))
+    .map(s => ({
+      id: String(s.id),
+      name: String(s.name || s.n || "Scenario"),
+      at: Number(s.at || s.a) || Date.now(),
+      values: sanitizeValues(s.values || s.v)
+    }));
+}
+
+/* Local entries win id collisions; link-only entries are added. */
+function mergeById(localList, linkList, limit) {
+  const byId = new Map();
+  for (const item of linkList) byId.set(item.id, item);
+  for (const item of localList) byId.set(item.id, item);
+  return [...byId.values()]
+    .sort((a, b) => (b.at || 0) - (a.at || 0))
+    .slice(0, limit);
+}
+
+function loadState() {
+  const fromHash = readHashState();
+  const hashState = (fromHash && fromHash.v)
+    ? {
+        values: fromHash.v,
+        pinned: fromHash.p,
+        saved: fromHash.sv,
+        activeId: fromHash.act,
+        tab: fromHash.t,
+        filter: fromHash.f,
+        theme: fromHash.th
+      }
+    : null;
+
+  let localState = null;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) localState = JSON.parse(raw);
+  } catch (e) { /* storage unavailable */ }
+
+  // The URL fragment is an explicit snapshot of the current plan (that is what
+  // makes refreshes and shared links reproduce it). Without one, use this browser's
+  // last state.
+  const primary = hashState || localState;
+  if (primary) {
+    state.values = sanitizeValues(primary.values);
+
+    // Saved scenarios are a per-browser library. A #s= link may add to it but must
+    // never replace it: an older bookmark used to wipe newer saves in a fresh tab.
+    const localSaved = normalizeSavedList(localState && (localState.saved || localState.savedScenarios));
+    const linkSaved = normalizeSavedList(hashState && hashState.saved);
+    state.saved = mergeById(localSaved, linkSaved, SAVED_LIMIT);
+
+    const localPinned = normalizePinnedList(localState && localState.pinned);
+    const linkPinned = normalizePinnedList(hashState && hashState.pinned);
+    state.pinned = mergeById(localPinned, linkPinned, PIN_LIMIT);
+
+    for (const candidate of [primary.activeId, localState && localState.activeId]) {
+      const id = candidate ? String(candidate) : "";
+      if (id && state.saved.some(s => s.id === id)) { state.activeId = id; break; }
     }
-    const savedArr = savedState.savedScenarios || savedState.saved;
-    if (Array.isArray(savedArr)) {
-      state.saved = savedArr.slice(0, SAVED_LIMIT)
-        .filter(s => s && s.id && (s.name || s.n))
-        .map(s => ({
-          id: String(s.id),
-          name: String(s.name || s.n || "Scenario"),
-          at: Number(s.at || s.a) || Date.now(),
-          values: sanitizeValues(s.values || s.v)
-        }));
-    }
-    if (savedState.tab === "cashflow" || savedState.tab === "portfolio") state.tab = savedState.tab;
-    if (["all", "milestones", "shortfalls"].includes(savedState.filter)) state.filter = savedState.filter;
-    if (savedState.theme === "dark" || savedState.theme === "light") state.theme = savedState.theme;
-    if (savedState.activeId) state.activeId = String(savedState.activeId);
     if (!state.saved.some(s => s.id === state.activeId)) state.activeId = null;
+
+    if (primary.tab === "cashflow" || primary.tab === "portfolio") state.tab = primary.tab;
+    if (["all", "milestones", "shortfalls"].includes(primary.filter)) state.filter = primary.filter;
+    if (primary.theme === "dark" || primary.theme === "light") state.theme = primary.theme;
     return;
   }
 
