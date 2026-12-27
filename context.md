@@ -63,7 +63,7 @@ No build step or dependencies.
   you retire 53, spouse retires 56 (her age).
 - Returns: nominal 7.0%, inflation 3.0% → real 3.8835%.
 - Mortgage payoff: June 2049.
-- Pension rules: service start 2011; VERA 2036 / age 49 / 25 years;
+- Pension rules: service start 2011; VERA at 50+ with 20 years or 25 at any age;
   MRA 57 (derived from the 1987 birth date) / 30 years needed at MRA; normal
   pension age 62.
 - New-job gap 0 months; severance $0/mo for 1 month; new-job health coverage on;
@@ -90,7 +90,9 @@ All figures are in today's dollars. Balances grow at
   serviceStartYear - serviceBreak)`. A break also pauses contributions for that
   many years, starting at the current age; health coverage during the break is
   still assumed (the app has no pre-layoff health model).
-- `nominalPension = high3 × serviceAtLayoff × (serviceAtLayoff < 20 ? 1.0% : 1.1%)`.
+- `nominalPension = high3 × serviceAtLayoff × multiplier × (1 − mra10Reduction)`,
+  where the multiplier is 1.1% only when `layoffAge ≥ 62` and service ≥ 20,
+  otherwise 1.0% (5 U.S.C. 8415 — under 62 is always 1.0%).
 - **No COLA before 62** for any regular FERS annuity. An immediate pension is
   frozen in nominal dollars from its start age until 62, then COLA (so its
   today's-dollar value falls each year before 62).
@@ -109,14 +111,15 @@ All figures are in today's dollars. Balances grow at
 - **Normal:** when `layoffAge ≥ normalPensionAge` and service ≥ 5. Starts at the
   layoff age; COLA applies from 62. Gets a supplement only for a 60+20 retirement
   before 62.
-- **Deferred:** everything else. Starts at the normal pension age; the nominal
-  amount is eroded from the actual leave year to that age. No supplement.
+- **Deferred:** everything else. Starts at **60 when service ≥ 20** (OPM eliminates
+  the age reduction), otherwise at the normal pension age. The nominal amount is
+  eroded from the actual leave year until COLA at 62. No supplement and no FEHB.
 - Pension income is counted **while still working** the new job (bug fixed).
-- Example: VERA at 49 with 25 years = $30,250 nominal, $20,599 by 62; MRA+30 at
-  57 with 33 years = $39,930 nominal, $34,444 by 62, plus a $15,178/yr FERS
+- Example: VERA at 49 with 25 years = $27,500 nominal, $18,726 by 62; MRA+30 at
+  57 with 33 years = $36,300 nominal, $31,313 by 62, plus a $15,178/yr FERS
   supplement until 62; MRA+10 at 57 with 19 years = $20,900 × 75% = $15,675
   nominal (25% reduction), no supplement; deferred at 43 with 19 years = $11,919
-  at 62.
+  at 62, and with 20 years it starts at 60 instead ($13,310 in today's dollars).
 
 ### Health
 
@@ -352,6 +355,13 @@ two pages match; the theme toggle then updates only the compound page.
     scenarios and pins are now merged by id on load — local entries win, link-only
     entries are imported — so a link can add plans but never delete them. Deletion
     still clears both stores, so a stale bookmark can resurrect a deleted plan.
+28. Corrected the deferred start and the FERS multiplier to OPM's rules. A
+    deferred annuity with 20+ years now starts at **60** with no age reduction
+    (previously 62), and its nominal amount keeps eroding until COLA at 62. The
+    1.1% multiplier now applies only at 62+ at separation with 20+ years; every
+    under-62 retirement (VERA, MRA+30, 60/20) uses 1.0%, which lowers those quoted
+    pensions by about 9%. Added deferred-20, VERA-54/30 and normal-62/20 scenarios;
+    the independent ledger matches 57/57 rows in all 13 cases.
 
 ## Known assumptions / open items
 
@@ -370,6 +380,9 @@ two pages match; the theme toggle then updates only the compound page.
 - MRA+10 uses a **5%-per-year** reduction (the annual approximation of OPM's
   5/12 of 1% per month under 62), so a mid-year birthday can shift it by up to
   about 5%. It assumes the annuity is not postponed.
+- A deferred annuity with 10–19 years may also start at MRA with a 5%/yr
+  reduction; the app uses the unreduced 62 start. A 30+ year deferred start at
+  MRA is unreachable because a VERA is assumed available at 25+ years.
 - Service is one continuous span minus the **Break in service** years. The break
   is assumed to start now: creditable service and total contributions are right,
   but if the real break happens later the contribution timing is approximate.
@@ -389,10 +402,10 @@ two pages match; the theme toggle then updates only the compound page.
 
 - Balances 350k/280k, age 39 (default birth date): min **$700,175**, real
   **3.8835%**, end at 95 **$4,198,936**.
-- VERA 49/25: **$30,250** nominal → **$20,599** by 62, plus a **$11,498**/yr
-  supplement from 57; end at 95 **$7,560,986** (was $7,338,075 with no supplement).
-- VERA 54/30: **$36,300** nominal, supplement **$13,798**/yr from 57, end
-  **$9,689,489**.
+- VERA 49/25: **$27,500** nominal → **$18,726** by 62, plus a **$11,498**/yr
+  supplement from 57; end at 95 **$7,280,722**.
+- VERA 54/30: **$33,000** nominal → **$26,051** by 62, supplement **$13,798**/yr
+  from 57; end **$9,846,775** (layoff 54, retire 57, spouse 60).
 - Setting **VERA age 54** with a layoff at 54 now classifies as a VERA: pension
   begins at 54 and the supplement runs 57–62. Setting VERA age 49 with a layoff at
   54 stays deferred and shows the "No VERA in 2041" banner.
@@ -406,16 +419,20 @@ two pages match; the theme toggle then updates only the compound page.
   the reduction is 20%. 57 with 9 years stays deferred with severance payable.
 - Break in service: at 57, a **14-year break** leaves 19 years → MRA+10 at
   **$15,675** (contributions paused 39–52); a **13-year break** leaves 20 years →
-  **VERA** at $24,200 with a $9,199 supplement. Both match the ledger 57/57.
-- MRA+30 57/33: **$39,930** nominal → **$34,444** by 62 after 5 years without
+  **VERA** at $22,000 with a $9,199 supplement. Both match the ledger 57/57.
+- MRA+30 57/33: **$36,300** nominal → **$31,313** by 62 after 5 years without
   COLA; FERS supplement **$15,178**/yr from 57 to 62. Rows 57–61 carry
   `(incl. supplement …)`; the cash-flow chart starts at 57 with salary shaded.
-- Deferred 43/19: **$11,919** at 62.
+- Deferred 43/19: **$11,919** at 62 (1.0%, start 62). Deferred 43/20: starts at
+  **60** with no age reduction — **$22,000** nominal, **$13,310** at 60 and
+  **$12,546** at 62 in today's dollars; end **$4,344,942**.
+- Normal 62/20: **$24,200** nominal (the only 1.1% case); end **$11,048,659**.
 - Engine audit (run headless from `index.html`): 57/57 years identical to an
-  independent Python ledger rewritten from these rules, in 10 scenarios (default,
-  VERA, MRA+30, MRA+10, MRA+10 with a 14-year break, gap+severance, blank+gap,
-  stress, negative real return, overspend). The Python desktop app that the engine
-  was originally ported from has been removed.
+  independent Python ledger rewritten from these rules, in 13 scenarios (default,
+  VERA 49/25, VERA 54/30, MRA+30, MRA+10, MRA+10 with a 14-year break, deferred
+  43/20, normal 62/20, gap+severance, blank+gap, stress, negative real return,
+  overspend). The Python desktop app that the engine was originally ported from
+  has been removed.
 - Overspend probe (age 50, $1k balances, $150k spend): balances clamp at $0 and
   $5,252,063 is reported unfunded; no negative balances anywhere.
 - Severance $5,016/mo × 12 with $60,192 spend: note shows

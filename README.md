@@ -133,20 +133,21 @@ unfunded plan starting from $0 until you enter your own figures.
 
 The new pension paths were checked against hand calculations:
 
-- **VERA at 49** with 25 years: $30,250 nominal, eroding to $20,599 by 62,
+- **VERA at 49** with 25 years: $27,500 nominal, eroding to $18,726 by 62,
   plus a $11,498 supplement from 57 to 62.
-- **MRA+30 at 57** with 33 years: $39,930 nominal, eroding to $34,444 by 62,
+- **MRA+30 at 57** with 33 years: $36,300 nominal, eroding to $31,313 by 62,
   plus a FERS supplement of $15,178/yr until 62.
 - **MRA+10 at 57** with 19 years: $20,900 × 75% = $15,675 nominal, reduced 25% for
   life, no supplement, $13,521 in today's dollars at 62.
-- **Deferred at 43** with 19 years: $11,919 at 62.
+- **Deferred at 43** with 19 years: $11,919 at 62. With 20 years it starts at 60
+  instead: $22,000 nominal, $13,310 at 60 and $12,546 at 62 in today's dollars.
 
 The engine was then audited outside the browser and compared year by year against
-two independent implementations. All 57 projection years matched the original
-Python model to the dollar once the rules were aligned, and all 57 matched a
-second implementation written from the documented rules across the default, VERA,
-MRA+30, gap/severance, blank-balance, stress, negative-return and overspend
-scenarios.
+an independent Python ledger written from the documented rules. All 57 projection
+years match to the dollar across 13 scenarios: default, VERA at 49 and at 54,
+MRA+30, MRA+10, MRA+10 with a 14-year break, a 20-year deferred plan, a 62/20
+normal retirement, gap/severance, blank balances, stress, negative real return,
+and overspend.
 
 Balances never go negative. If a year's spending exceeds what the balances can
 cover, they stop at $0 and the remainder is reported as **unfunded** — in the
@@ -169,7 +170,7 @@ silently absorbed.
 - **Service years** are calculated from the federal service start year at the
   layoff age, minus any **break in service** you enter (the break also pauses
   contributions for that many years, starting now). The pension multiplier is
-  1.0% per year, 1.1% at 20+ years.
+  1.0% per year, or 1.1% only when you separate at 62+ with 20+ years.
 - **Pension paths:**
   - **VERA:** when you separate at 50+ with 20 years, or with 25 years at any age
     (no separate window). Starts at the layoff age;
@@ -184,8 +185,10 @@ silently absorbed.
     supplement, and still keeps FEHB.
   - **Normal:** at or after the normal pension age with at least 5 years. Starts
     at the layoff age; COLA applies from 62.
-  - **Deferred:** everything else. Starts at the normal pension age, with the
-    nominal amount eroded from the leave year to that age, and gets no supplement.
+  - **Deferred:** everything else. Starts at **60 with 20+ years** (the age
+    reduction is eliminated), otherwise at the normal pension age. The nominal
+    amount erodes from the leave year until COLA begins at 62. No supplement and
+    no FEHB.
 - The spouse is modeled as 3 years older; spouse Social Security starts at your
   age 59, yours at 62.
 - The FERS supplement (VERA and MRA+30 plans) is modeled gross, before the

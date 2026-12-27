@@ -1097,9 +1097,9 @@
             supplement of Social Security &times; service/40 from MRA to 62 — also paid on a <b>VERA</b>
             taken before MRA, but not until MRA; <b>MRA+10</b> (MRA with 10–29 years) pays at
             separation but is reduced 5% for each year under 62 and gets no supplement; otherwise
-            <b>deferred</b> to the normal pension age and eroded from your leave age. No FERS COLA is paid
+            <b>deferred</b> — from 60 with 20+ years (no age reduction), otherwise the normal pension age — and eroded from your leave age. No FERS COLA is paid
             before 62. The multiplier is 1.0%
-            per service year, 1.1% at 20+ years. The spouse is modeled as 3 years older; spouse Social
+            per service year, or 1.1% when you separate at 62+ with 20+ years. The spouse is modeled as 3 years older; spouse Social
             Security starts at your age 59 and yours at 62. Health costs are zero while anyone is working.
             Retiring on an <b>immediate</b> annuity (VERA, MRA+30, normal) keeps <b>FEHB</b>: the FEHB
             premium applies from then on, with Medicare added as each of you turns 65. Without FEHB (or on a
@@ -1221,7 +1221,11 @@ function calculateScenario(inputs) {
     pensionStart = layoffAge;
   } else {
     pensionMode = "deferred";
-    pensionStart = normalPensionAge;
+    // A deferred annuity with 20+ years may commence at 60 with the age
+    // reduction eliminated (OPM deferred retirement); otherwise the unreduced
+    // deferred start is the normal pension age. A 30+ year deferred plan is
+    // unreachable here because a VERA always applies at 25+ years.
+    pensionStart = serviceAtLayoff >= 20 ? 60 : normalPensionAge;
   }
   // 5 CFR 550.704(b)(5): severance is barred when an immediate annuity is
   // available at separation. Only a deferred pension leaves severance payable.
@@ -1237,21 +1241,23 @@ function calculateScenario(inputs) {
   const mra10Reduction = pensionMode === "mra10"
     ? 0.05 * Math.max(0, colaAge - pensionStart)
     : 0;
+  // 1.1% applies only at 62+ at separation with 20+ years (5 U.S.C. 8415).
+  // Everything under 62 — including VERA, MRA+30 and 60/20 — is 1.0%.
   const nominalPension = high3 * serviceAtLayoff *
-    (serviceAtLayoff < 20 ? 0.01 : 0.011) * (1 - mra10Reduction);
-  // No COLA before 62: an immediate annuity is frozen in nominal dollars until
-  // then, and a deferred annuity only begins at the normal pension age.
+    (layoffAge >= 62 && serviceAtLayoff >= 20 ? 0.011 : 0.01) * (1 - mra10Reduction);
+  // No COLA before 62. A deferred annuity is computed at separation and frozen in
+  // nominal dollars, so its real value falls from the leave age until 62 whether it
+  // commences at 60 or at the normal pension age.
   const erosionYears = pensionMode === "deferred"
     ? Math.max(0, colaAge - layoffAge)
     : Math.max(0, colaAge - pensionStart);
-  const realPension = nominalPension / Math.pow(1 + inflation, erosionYears);
 
   function pensionAt(age) {
     if (age < pensionStart) return 0;
-    if (pensionMode === "deferred") return realPension;
     // Frozen nominal amount: today's-dollar value falls each year until COLA.
     const frozenUntil = Math.min(age, colaAge);
-    return nominalPension / Math.pow(1 + inflation, Math.max(0, frozenUntil - pensionStart));
+    const frozenFrom = pensionMode === "deferred" ? layoffAge : pensionStart;
+    return nominalPension / Math.pow(1 + inflation, Math.max(0, frozenUntil - frozenFrom));
   }
 
   // FERS annuity supplement (5 CFR 842.503). Payable with an immediate unreduced
@@ -2576,8 +2582,7 @@ function renderBanners(result, errors) {
       parts.push(`
         <div class="banner info">
           <span class="ico">${ICONS.info}</span>
-          <div><b>Pension deferred to ${p.startAge}</b> — reduced by ${p.erosionYears} year(s) of
-          inflation from your leave age.</div>
+          <div><b>Pension deferred to ${p.startAge}</b> — ${p.serviceYears >= 20 ? "no age reduction; " : ""}the nominal amount is eroded by ${p.erosionYears} year(s) of inflation from your leave age until COLA at ${p.colaAge}.</div>
         </div>`);
       // Explain a deferred plan that was close to VERA eligibility.
       const lAge = Math.trunc(Number(state.values.layoff_age));
